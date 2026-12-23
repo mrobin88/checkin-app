@@ -1,109 +1,81 @@
 # CheckIn
 
-Social check-in app: discover places, share with friends, see trending spots.
+A location-based social app: check in at real venues, see what is happening nearby, and keep a record of where you have been.
+
+**Why it exists:** the check-in apps that had this feature set either died or turned into ad surfaces for the venues that paid. This one pulls venues from OpenStreetMap instead of a paid places API, so every business in the map data is discoverable, not just the ones with a marketing budget.
+
+**What it does:** real venues from OpenStreetMap, a map and list view, an activity feed filtered by distance, a trending tab, friend connections, replies and likes, profiles with streaks and achievements, saved venues, and an installable PWA with offline behavior.
+
+**Built by [Matthew Robin](https://github.com/mrobin88)** — React 18, TypeScript, Supabase, MapLibre.
+
+Live: [checkin-app-psi.vercel.app](https://checkin-app-psi.vercel.app)
 
 ---
 
-## What do?
+## Features
 
-- **Check in** at real venues (from OpenStreetMap) and leave a short comment.
-- **Activity feed** shows nearby and global check-ins; filter by distance.
-- **Hot** tab shows trending spots by recent check-in count.
-- **Profile**: stats, streaks, achievements, friends, saved venues; custom profile photo (upload overrides OAuth avatar).
-- **Account**: sign in with Google; edit or delete your own posts; optional anonymous check-ins.
-- **Business claims**: venue owners can submit a claim (pending approval).
-- **PWA**: installable on mobile; works offline for basic use.
+**Discovery** — Nearby venues from OpenStreetMap via the Overpass API, rendered on a MapLibre map with a synchronized list. Distance filtering on the activity feed, and a Hot tab ranking venues by recent check-in volume.
 
----
+**Social** — Check in with a comment, reply to check-ins, likes, bookmarks, friends, and a profile with stats, streaks, achievements, and saved places. Google sign-in through Supabase Auth, with an optional anonymous check-in mode.
 
-## How do?
+**Trust** — Velocity checks reject check-ins that would require physically impossible travel between two points, per-user hourly rate limits cap abuse, and venue owners can submit a claim that goes to pending approval rather than granting access automatically.
 
-### Run locally
-
-1. **Env**  
-   Create `.env` with:
-   - `VITE_SUPABASE_URL` — your Supabase project URL  
-   - `VITE_SUPABASE_ANON_KEY` — Supabase anon key  
-
-2. **Database**  
-   In Supabase: **SQL Editor** → paste all of `SCHEMA_SIMPLE.sql` → Run.  
-   Then **Database → Replication**: enable Realtime for `messages` and `friendships`.
-
-3. **Auth**  
-   In Supabase: **Authentication → Providers** → enable Google; set redirect URL (e.g. `http://localhost:5173` for local).
-
-4. **Start**  
-   `npm install` then `npm run dev`. Open http://localhost:5173.
-
-### Optional: profile photos
-
-In Supabase **Storage**: create a public bucket named `avatars`. Add a policy so authenticated users can upload (e.g. path `{user_id}/*`). Then profile picture upload in the app works.
-
-### Deploy
-
-Build: `npm run build`. Deploy the `dist/` folder (e.g. Vercel). Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in the host’s env; add your production URL to Supabase Auth redirect URLs.
+**Mobile** — Installable PWA with a web manifest, service worker, haptics, pull-to-refresh, and geolocation handling.
 
 ---
 
-## Project structure
+## Architecture
 
 ```
-checkin-app/
-├── index.html
-├── package.json
-├── vite.config.ts
-├── tailwind.config.js
-├── postcss.config.js
-├── tsconfig.json
-├── SCHEMA_SIMPLE.sql          # Supabase schema (run once in SQL Editor)
-├── public/                    # Static assets, PWA icons, manifest
-└── src/
-    ├── main.tsx               # Entry; wraps app in AuthProvider
-    ├── App.tsx                # Shell: tabs (Nearby / Activity / Hot), modals, footer
-    ├── index.css              # Tailwind + app styles
-    ├── vite-env.d.ts
-    ├── types/
-    │   └── index.ts           # Venue, CheckIn, Message, User, etc.
-    ├── contexts/
-    │   └── AuthContext.tsx    # Auth state, profile avatar from DB, refreshProfile
-    ├── hooks/
-    │   ├── useGeolocation.ts
-    │   └── usePullToRefresh.ts
-    ├── lib/
-    │   ├── supabase.ts        # Client + connection check
-    │   ├── overpass.ts        # Fetch venues from OpenStreetMap (Overpass API)
-    │   ├── geohash.ts
-    │   ├── friends.ts         # Friends helpers (FriendsPageSimple uses DB directly)
-    │   ├── notifications.ts   # Push / trending helpers
-    │   └── antiSpoof.ts       # Location checks
-    └── components/
-        ├── Header.tsx
-        ├── Map.tsx            # MapLibre + OSM tiles; venue markers
-        ├── VenueList.tsx      # List under map
-        ├── CheckInModal.tsx
-        ├── ActivityFeed.tsx    # Distance filters, pull-to-refresh
-        ├── CheckInCard.tsx    # One check-in; reply, like, edit/delete own
-        ├── ReplyModal.tsx
-        ├── TrendingSpots.tsx
-        ├── AuthModal.tsx      # Google sign-in
-        ├── ProfilePage.tsx    # Stats, avatar upload, friends, saved, settings
-        ├── AboutModal.tsx
-        ├── LikeButton.tsx
-        ├── BookmarkButton.tsx
-        ├── ShareButton.tsx
-        ├── FriendsPageSimple.tsx
-        ├── SavedVenues.tsx
-        ├── SettingsPage.tsx
-        ├── ClaimBusinessModal.tsx
-        ├── InstallPrompt.tsx
-        ├── QuickActions.tsx
-        └── NotificationCenter.tsx
+src/
+  App.tsx           Shell: map, feed, and trending tabs
+  components/       22 components (map, feed, modals, profile, settings)
+  contexts/         Auth state and profile avatar
+  hooks/            Geolocation, pull-to-refresh
+  lib/
+    supabase.ts     Client and connection health check
+    overpass.ts     OpenStreetMap venue queries
+    geohash.ts      Proximity encoding and distance
+    antiSpoof.ts    Velocity and rate-limit checks
+    notifications.ts
+  types/            Venue, CheckIn, Message, User
 ```
 
-- **Data**: Supabase (Postgres) for users, messages (check-ins + replies), friendships, likes, bookmarks, venue_claims. Realtime for messages/friendships.
-- **Venues**: OpenStreetMap via Overpass in `src/lib/overpass.ts` (no Foursquare/Google Places).
-- **Maps**: MapLibre GL + OSM raster tiles in `Map.tsx`.
+**Data** — Supabase Postgres with six tables: `users`, `friendships`, `messages` (check-ins and replies), `likes`, `bookmarks`, `venue_claims`. Row-level security and realtime replication on messages and friendships.
+
+**Maps** — MapLibre GL with OpenStreetMap raster tiles. No Google Maps or Foursquare dependency.
 
 ---
 
-*AI/agent context is separate: see `agent-context/CONTEXT.md` (for agents only, not user or dev docs).*
+## Engineering notes
+
+**No paid places API.** Venues come from OpenStreetMap through Overpass, which keeps the app free to run and covers businesses that never signed up for a listings service. The tradeoff is that Overpass is a shared public endpoint, so queries are scoped to a radius and cached client-side rather than issued per keystroke.
+
+**Anti-spoofing is real, not decorative.** `antiSpoof.ts` computes travel velocity between a user's consecutive check-ins and rejects anything above roughly 150 m/s, plus an hourly cap per user. Check-in radius verification is 100 meters. This stops the obvious "check in from home to every venue in the city" abuse without requiring a device attestation SDK.
+
+**Realtime without a custom backend.** Supabase realtime subscriptions handle feed updates and messages directly from the client, so there is no separate websocket server to operate.
+
+**Offline-tolerant shell.** The service worker and manifest make the app installable and keep the shell usable when connectivity drops, which matters for a location app used on the street.
+
+---
+
+## Local setup
+
+Requires Node 20+ and a Supabase project.
+
+1. **Environment** — create `.env`:
+
+```
+VITE_SUPABASE_URL=your-project-url
+VITE_SUPABASE_ANON_KEY=your-anon-key
+```
+
+2. **Database** — in the Supabase SQL editor, run `SCHEMA_SIMPLE.sql`. Then enable Realtime for `messages` and `friendships` under Database → Replication.
+
+3. **Auth** — enable the Google provider under Authentication → Providers and add your redirect URL.
+
+4. **Run** — `npm install && npm run dev`, then open `http://localhost:5173`.
+
+**Optional profile photos:** create a public `avatars` storage bucket with an authenticated upload policy scoped to `{user_id}/*`.
+
+**Deploy:** `npm run build`, deploy `dist/`, set the two `VITE_` variables in the host, and add the production URL to Supabase Auth redirect URLs.
